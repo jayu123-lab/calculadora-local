@@ -17,4 +17,3 @@ La instalación web requiere conexión en la primera apertura. Después puedes u
 Descarga `Calculadora-Local.html` desde [Releases](https://github.com/jayu123-lab/calculadora-local/releases/latest). Puedes copiarlo a otro ordenador y abrirlo directamente en un navegador sin conexión. En móviles, la instalación web ofrece acceso desde la pantalla de inicio.
 
 Todos los cálculos se realizan en tu dispositivo. La aplicación no incluye anuncios, cuentas, analítica ni dependencias de terceros.
-

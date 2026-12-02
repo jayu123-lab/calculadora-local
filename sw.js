@@ -30,4 +30,3 @@ self.addEventListener('fetch', event => {
     (await cache.match(key)) ?? fetch(event.request)
   )));
 });
-
