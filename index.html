@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e1422">
+<title>Calculadora Local</title>
+<style>
+:root { font-family: system-ui, sans-serif; color: #f7f8fb; background: #faf3e9; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 14px; }
+main { width: min(100%, 410px); padding: 16px; border-radius: 27px; background: #0e1422; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 4px 16px; }
+h1 { margin: 0; font-size: clamp(1.38rem, 6vw, 2rem); letter-spacing: -.04em; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+header button { border: 1px solid #aebcbc; border-radius: 10px; padding: 7px 10px; background: transparent; font-size: .85rem; }
+.display { background: #08090b; border-radius: 16px; padding: 12px 14px; margin-bottom: 16px; font-family: ui-monospace, Consolas, monospace; }
+#operation { margin: 0; color: #a7baba; min-height: 1.3em; overflow-wrap: anywhere; }
+output { display: block; color: #96f5b5; font-size: clamp(1rem, 8.5vw, 3.25rem); text-align: right; overflow-wrap: anywhere; font-weight: 650; }
+output.compact { font-size: clamp(1rem, 5vw, 1.9rem); }
+.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.keys button { border: 0; border-radius: 14px; min-height: 48px; height: clamp(48px, 9.5vh, 68px); background: #232b38; font-weight: 650; font-size: clamp(1.4rem, 6.5vw, 2rem); }
+.keys button:hover { filter: brightness(1.16); }
+.keys button:active { transform: scale(.96); }
+.keys .operator { color: #96f5b5; }
+.keys .equals { color: #0e1422; background: #96f5b5; }
+#status, #help { margin: 13px 0 2px; color: #aebec4; text-align: center; font-size: .87rem; }
+</style>
+</head>
+<body>
+<main>
+<header><h1>Calculadora</h1><button id="install" hidden aria-expanded="false" aria-controls="help">↓ Instalar</button></header>
+<div class="display">
+<p id="operation"></p>
+<output id="result" aria-label="Resultado" aria-live="polite">0</output>
+</div>
+<div class="keys" aria-label="Teclado de la calculadora">
+<button data-key="clear" aria-label="Borrar todo">AC</button>
+<button data-key="sign" aria-label="Cambiar signo">±</button>
+<button data-key="percent" aria-label="Porcentaje">%</button>
+<button data-key="/" class="operator" aria-label="Dividir">÷</button>
+<button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+<button data-key="*" class="operator" aria-label="Multiplicar">×</button>
+<button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+<button data-key="-" class="operator" aria-label="Restar">−</button>
+<button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+<button data-key="+" class="operator" aria-label="Sumar">+</button>
+<button data-key="delete" aria-label="Borrar último carácter">⌫</button>
+<button data-key="0">0</button><button data-key="." aria-label="Coma decimal">,</button>
+<button data-key="=" class="equals" aria-label="Igual">=</button>
+</div>
+<p id="status" role="status">Preparando el uso sin conexión…</p>
+<p id="help" hidden>En Safari para iPhone o iPad, toca Compartir y luego Añadir a pantalla de inicio. En Chrome o Edge, busca Instalar aplicación en el menú.</p>
+</main>
+<script>
+'use strict';
+const result = document.querySelector('#result');
+const operation = document.querySelector('#operation');
+const operators = new Map([
+  ['+', { symbol: '+', calculate: (a, b) => a + b }],
+  ['-', { symbol: '−', calculate: (a, b) => a - b }],
+  ['*', { symbol: '×', calculate: (a, b) => a * b }],
+  ['/', { symbol: '÷', calculate: (a, b) => b === 0 ? NaN : a / b }],
+]);
+const decimal = value => String(value).replace('.', ',');
+const rounded = value => String(Number(value.toPrecision(14)));
+let entry = '0';
+let left = null;
+let pending = null;
+let replaceEntry = true;
+
+function reset() {
+  entry = '0';
+  left = null;
+  pending = null;
+  replaceEntry = true;
+  operation.textContent = '';
+}
+
+function applyOperation() {
+  const descriptor = operators.get(pending);
+  const right = Number(entry);
+  operation.textContent = [decimal(left), descriptor.symbol, decimal(entry), '='].join(' ');
+  const value = descriptor.calculate(left, right);
+  left = null;
+  pending = null;
+  replaceEntry = true;
+  entry = Number.isFinite(value) ? rounded(value) : 'Error';
+  if (!Number.isFinite(value)) {
+    operation.textContent = descriptor.symbol === '÷' && right === 0
+      ? 'No se puede dividir entre cero'
+      : 'Resultado fuera de rango';
+  }
+}
+
+function enter(key) {
+  if (key === 'clear') {
+    reset();
+    return;
+  }
+  if (entry === 'Error') {
+    if (!/^[0-9.]$/.test(key)) return;
+    reset();
+  }
+  if (/^[0-9.]$/.test(key)) {
+    if (replaceEntry) {
+      entry = '0';
+      replaceEntry = false;
+      if (!pending) operation.textContent = '';
+    }
+    if (key === '.') {
+      if (!entry.includes('.') && !entry.includes('e')) entry += '.';
+    } else if (entry === '0' || entry === '-0') {
+      entry = entry.replace('0', key);
+    } else if (entry.replace(/[-.]/g, '').length < 14 && !entry.includes('e')) {
+      entry += key;
+    }
+  } else if (operators.has(key)) {
+    if (pending && !replaceEntry) applyOperation();
+    if (entry === 'Error') return;
+    left = Number(entry);
+    pending = key;
+    replaceEntry = true;
+    operation.textContent = decimal(left) + ' ' + operators.get(pending).symbol;
+  } else if (key === '=' && pending) {
+    applyOperation();
+  } else if (key === 'sign' || key === 'percent') {
+    if (pending && replaceEntry) entry = '0';
+    if (!pending) operation.textContent = '';
+    if (key === 'sign') {
+      entry = entry.startsWith('-') ? entry.slice(1) : '-' + entry;
+    } else {
+      const rate = Number(entry) / 100;
+      entry = rounded(pending === '+' || pending === '-' ? left * rate : rate);
+    }
+    replaceEntry = false;
+  } else if (key === 'delete' && !(pending && replaceEntry)) {
+    if (!pending) operation.textContent = '';
+    entry = entry.includes('e') ? '0' : entry.slice(0, -1);
+    if (!entry || entry === '-') entry = '0';
+    replaceEntry = false;
+  }
+}
+
+function press(key) {
+  enter(key);
+  result.textContent = decimal(entry);
+  result.classList.toggle('compact', entry.length > 10);
+}
+
+document.querySelector('.keys').addEventListener('click', event => {
+  const button = event.target.closest('button[data-key]');
+  if (button) press(button.dataset.key);
+});
+const shortcuts = new Map([
+  ['Enter', '='], ['Escape', 'clear'], ['Delete', 'clear'], ['Backspace', 'delete'],
+  [',', '.'], ['×', '*'], ['÷', '/'], ['−', '-'], ['%', 'percent'],
+]);
+document.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if (event.key === 'Enter' && event.target instanceof HTMLButtonElement) return;
+  const key = shortcuts.get(event.key) ?? event.key;
+  if (!/^[0-9.=]$/.test(key) && !operators.has(key) && !shortcuts.has(event.key)) return;
+  event.preventDefault();
+  press(key);
+});
+
+const status = document.querySelector('#status');
+const install = document.querySelector('#install');
+const help = document.querySelector('#help');
+
+if (location.protocol === 'file:') {
+  status.textContent = 'Lista para usar sin conexión';
+} else {
+  for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icon-192.png'], ['icon', 'icon-192.png']]) {
+    const link = document.createElement('link');
+    link.rel = rel;
+    link.href = href;
+    document.head.append(link);
+  }
+
+  let installPrompt;
+  if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) {
+    install.hidden = false;
+  }
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    installPrompt = event;
+  });
+  install.addEventListener('click', async () => {
+    if (installPrompt) {
+      const prompt = installPrompt;
+      installPrompt = undefined;
+      try {
+        await prompt.prompt();
+        return;
+      } catch {
+        // Fall back to the browser's installation menu.
+      }
+    }
+    help.hidden = !help.hidden;
+    install.setAttribute('aria-expanded', String(!help.hidden));
+  });
+  window.addEventListener('appinstalled', () => {
+    install.hidden = true;
+    help.hidden = true;
+  });
+
+  async function prepareOffline() {
+    try {
+      await navigator.serviceWorker.register('./sw.js');
+      await navigator.serviceWorker.ready;
+      status.textContent = 'Lista para usar sin conexión';
+    } catch {
+      status.textContent = 'La instalación sin conexión no está disponible en este navegador.';
+    }
+  }
+  prepareOffline();
+}
+</script>
+</body>
+</html>
+
